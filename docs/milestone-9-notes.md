@@ -82,6 +82,12 @@ Each job tries once, because a retry is another call against the quota. Within a
 
 `make eval-ai` runs the production pipeline on them and prints accuracy per field. That makes a model or prompt change measurable.
 
+**What the eval found.** With Groq's `qwen/qwen3.8-27b`, every field on every document came out right except the supplier TRN on two of them, about 96% of fields overall. On those two, the model dropped one zero from a run of eight (`100000000023456` → `10000000023456`). The page renders sharply, but the provider scales every image to a fixed token budget, and vision models are known to struggle counting long runs of the same character.
+
+- A prompt telling the model to count digits made no difference in the eval, so it was reverted rather than kept as a placebo.
+- The normaliser flags a 14-digit TRN on every one of these documents, so the user is always asked to check it.
+- The test TRNs are deliberately zero-heavy so they can't match a real company. Real TRNs are less repetitive.
+
 **Tests never call the AI.** `Http::fake()` stands in for the provider. The real extractor still runs, so the tests check the request it sends (system prompt, image data URI, JSON mode), retries, and error mapping. The normaliser has its own unit tests for every kind of doubt. On the frontend, MSW drives the whole flow: upload, polling, the pre-filled form, a warning disappearing on edit, and the payload saved.
 
 ## Try it
