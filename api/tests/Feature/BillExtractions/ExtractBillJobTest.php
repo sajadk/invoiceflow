@@ -11,7 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Sleep;
+use Illuminate\Support\Sleep;
 use Symfony\Component\Process\ExecutableFinder;
 use Tests\TestCase;
 
