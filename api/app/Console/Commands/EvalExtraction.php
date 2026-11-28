@@ -18,13 +18,13 @@ use Illuminate\Support\Sleep;
  *
  *   php artisan invoiceflow:eval-extraction
  *   php artisan invoiceflow:eval-extraction --only=freight --details
- *   AI_MODEL=gemini-2.5-flash-lite php artisan invoiceflow:eval-extraction
+ *   php artisan invoiceflow:eval-extraction --delay=5   (providers with higher limits)
  */
 class EvalExtraction extends Command
 {
     protected $signature = 'invoiceflow:eval-extraction
         {--only= : Only fixtures whose name contains this}
-        {--delay=6 : Seconds between documents (free tiers allow ~10 requests a minute)}
+        {--delay=30 : Seconds between documents (free tiers cap tokens per minute; an image is ~2K tokens)}
         {--details : Show every mismatch}';
 
     protected $description = 'Measure AI invoice capture accuracy on the evaluation set';

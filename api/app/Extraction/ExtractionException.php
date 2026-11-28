@@ -31,6 +31,11 @@ class ExtractionException extends RuntimeException
         return new self('The AI service rejected this server’s credentials. Please enter the bill by hand.');
     }
 
+    public static function serviceRefused(): self
+    {
+        return new self('The AI service refused this request (its account or plan doesn’t allow it). Please enter the bill by hand.');
+    }
+
     public static function quotaExhausted(): self
     {
         return new self('The AI service is busy or its free quota is used up. Please try again later.');

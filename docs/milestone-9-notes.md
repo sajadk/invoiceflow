@@ -53,11 +53,12 @@ Once the user edits a field, its warning disappears.
 
 **No shared disk.** The upload is stored base64 in the extraction row until the worker has read it, then cleared. The api and worker containers need no shared volume, and no document outlives its extraction. If the worker dies mid-job, `failed()` (or the stale check when polled) marks the extraction failed and clears the file, so the browser never waits forever.
 
-**Provider-agnostic on purpose.** The extractor speaks the OpenAI chat completions format through Laravel's HTTP client, with no SDK. Gemini, OpenAI, Groq, OpenRouter and Ollama all accept it, so changing provider means changing `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY`. PDFs are rendered to PNG first, because image input is supported everywhere and PDF input isn't. The model's JSON is parsed leniently (fenced code blocks, extra sentences around it) because even JSON mode isn't perfectly reliable across providers.
+**Provider-agnostic on purpose.** The extractor speaks the OpenAI chat completions format through Laravel's HTTP client, with no SDK. Groq, Gemini, OpenAI, OpenRouter and Ollama all accept it, so changing provider means changing `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY`. PDFs are rendered to PNG first, because image input is supported everywhere and PDF input isn't. The model's JSON is parsed leniently (fenced code blocks, extra sentences around it) because even JSON mode isn't perfectly reliable across providers.
 
-**Gemini 2.5 Flash on the free tier.** It reads documents well, costs nothing for a portfolio demo, and `reasoning_effort: low` keeps it fast. The trade-offs, stated on the upload page and in the README:
-- the free tier may use uploads to improve Google's models, so no real invoices;
-- it has a daily quota, hence the app's own limits.
+**Groq's free plan, after Gemini's wasn't available.** Gemini 2.5 Flash was the first choice, but Google answered 403 "The Gemini API free tier is not available for this project": free-tier eligibility is decided per Google Cloud project. Switching to Groq's free plan (no card) with its Qwen vision model took three `.env` lines and no code, which is the point of the provider-agnostic client. The trade-offs:
+- free plans cap tokens per minute (each image counts ~2K tokens), so the client honours `Retry-After` on 429s;
+- Groq renames preview models (`qwen3.6-27b` became `qwen3.8-27b` within weeks), so a `model_not_found` in the worker log means updating `AI_MODEL`;
+- it's a free demo tier, so the upload page asks for no real invoices.
 
 **Limits are part of the feature.** These protect the demo's free quota from one visitor or a script:
 - 5 MB per file;
@@ -67,7 +68,7 @@ Once the user edits a field, its warning disappears.
 - 10 a day per user and 100 a day for everyone, counted from the extraction rows;
 - a 429 with `Retry-After` when a limit is reached.
 
-Each job tries once, because a retry is another call against the quota. Within a job, 429/5xx responses get one retry with back-off.
+Each job tries once, because a retry is another call against the quota. Within a job, 429/5xx responses get one retry, waiting as long as the provider's `Retry-After` asks (capped at 30 s).
 
 **Errors users can read.** Provider responses can contain request details. They're logged for the developer, and users see messages like "The AI service is busy or its free quota is used up. Please try again later."
 
@@ -79,14 +80,14 @@ Each job tries once, because a retry is another call against the quota. Within a
 - day-first dates (05/02 is 5 February);
 - a tilted, compressed phone photo.
 
-`make eval-ai` runs the production pipeline on them and prints accuracy per field. That makes a model or prompt change measurable, for example: `AI_MODEL=gemini-2.5-flash-lite make eval-ai`.
+`make eval-ai` runs the production pipeline on them and prints accuracy per field. That makes a model or prompt change measurable.
 
 **Tests never call the AI.** `Http::fake()` stands in for the provider. The real extractor still runs, so the tests check the request it sends (system prompt, image data URI, JSON mode), retries, and error mapping. The normaliser has its own unit tests for every kind of doubt. On the frontend, MSW drives the whole flow: upload, polling, the pre-filled form, a warning disappearing on edit, and the payload saved.
 
 ## Try it
 
 1. Rebuild the dev images once (poppler was added): `docker compose build api worker`
-2. Put your Gemini key in `api/.env` as `AI_API_KEY=…` and copy the other `AI_*` lines from `.env.example`
+2. Put a Groq key in `api/.env` as `AI_API_KEY=…` and copy the other `AI_*` lines from `.env.example`
 3. `make up`, open **Bills → Upload invoice**, drop `api/tests/Fixtures/extraction/office-supplies.pdf`
 4. `make eval-ai` for the accuracy table
 

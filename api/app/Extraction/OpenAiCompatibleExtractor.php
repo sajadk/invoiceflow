@@ -3,21 +3,25 @@
 namespace App\Extraction;
 
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Throwable;
+use Illuminate\Support\Sleep;
 
 /**
  * Calls any OpenAI-compatible chat completions API with the invoice images
- * (Gemini by default; OpenAI, Groq, OpenRouter or a local Ollama work the same way).
+ * (Groq by default; Gemini, OpenAI, OpenRouter or a local Ollama work the same way).
  * Only Laravel's HTTP client: no vendor SDK, so switching providers is a .env change.
  */
 class OpenAiCompatibleExtractor implements InvoiceExtractor
 {
     /** Statuses worth one more try: rate limiting and temporary overload are common on free tiers. */
     private const RETRYABLE = [429, 500, 502, 503, 504];
+
+    private const ATTEMPTS = 2;
+
+    /** Longest Retry-After honoured; the job's 150 s timeout has to cover two attempts plus this. */
+    private const MAX_RETRY_WAIT = 30;
 
     public function __construct(
         private readonly string $baseUrl,
@@ -60,22 +64,14 @@ class OpenAiCompatibleExtractor implements InvoiceExtractor
             'reasoning_effort' => $this->reasoningEffort,
         ], fn ($value) => $value !== null);
 
-        try {
-            $response = Http::withToken($this->apiKey)
-                ->acceptJson()
-                ->timeout($this->timeout)
-                ->retry(2, 2000, fn (Throwable $exception) => $exception instanceof ConnectionException
-                    || ($exception instanceof RequestException && in_array($exception->response->status(), self::RETRYABLE, true)), throw: false)
-                ->post("{$this->baseUrl}/chat/completions", $payload);
-        } catch (ConnectionException) {
-            throw ExtractionException::serviceUnavailable();
-        }
+        $response = $this->send($payload);
 
         if ($response->failed()) {
             $this->logFailure($response);
 
             throw match (true) {
-                in_array($response->status(), [401, 403], true) => ExtractionException::serviceMisconfigured(),
+                $response->status() === 401 => ExtractionException::serviceMisconfigured(),
+                $response->status() === 403 => ExtractionException::serviceRefused(),
                 $response->status() === 429 => ExtractionException::quotaExhausted(),
                 default => ExtractionException::serviceUnavailable(),
             };
@@ -87,6 +83,49 @@ class OpenAiCompatibleExtractor implements InvoiceExtractor
         }
 
         return ['data' => $data, 'model' => (string) ($response->json('model') ?: $this->model)];
+    }
+
+    /**
+     * One retry for rate limiting, overload and network errors. Free tiers limit
+     * tokens per minute and say how long to wait in Retry-After, so that wait is
+     * honoured (up to MAX_RETRY_WAIT) instead of a fixed short back-off.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function send(array $payload): Response
+    {
+        for ($attempt = 1; ; $attempt++) {
+            $last = $attempt >= self::ATTEMPTS;
+
+            try {
+                $response = Http::withToken($this->apiKey)
+                    ->acceptJson()
+                    ->timeout($this->timeout)
+                    ->post("{$this->baseUrl}/chat/completions", $payload);
+            } catch (ConnectionException) {
+                if ($last) {
+                    throw ExtractionException::serviceUnavailable();
+                }
+                Sleep::for(2)->seconds();
+
+                continue;
+            }
+
+            if ($last || ! in_array($response->status(), self::RETRYABLE, true)) {
+                return $response;
+            }
+
+            Sleep::for(self::retryAfter($response))->seconds();
+        }
+    }
+
+    /** Seconds to wait before retrying: the provider's Retry-After when it sends one, else 2. */
+    public static function retryAfter(Response $response): int
+    {
+        $header = trim($response->header('Retry-After'));
+        $seconds = is_numeric($header) ? (int) ceil((float) $header) : 2;
+
+        return max(1, min(self::MAX_RETRY_WAIT, $seconds));
     }
 
     /**
