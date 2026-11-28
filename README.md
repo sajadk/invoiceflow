@@ -6,7 +6,7 @@ VAT invoicing and receivables for UAE small businesses: customers with TRNs, AED
 
 **Live demo:** https://dg9yvzj444fyz.cloudfront.net (log in with `demo@invoiceflow.test` / `password`)
 
-**Stack:** React 19 · TypeScript · Vite · Tailwind CSS v4 · TanStack Query · React Router · React Hook Form + Zod · Recharts · Laravel · Sanctum · queues · MySQL 8 · Docker · Vitest · GitHub Actions · Gemini (any OpenAI-compatible API)
+**Stack:** React 19 · TypeScript · Vite · Tailwind CSS v4 · TanStack Query · React Router · React Hook Form + Zod · Recharts · Laravel · Sanctum · queues · MySQL 8 · Docker · Vitest · GitHub Actions · Groq vision model (any OpenAI-compatible API)
 
 > 🚧 Work in progress. See the roadmap below.
 
@@ -20,7 +20,7 @@ VAT invoicing and receivables for UAE small businesses: customers with TRNs, AED
 
 ```
 Browser ──► web (Vite :5173) ──/api proxy──► api (Laravel :8000) ──► mysql (:3306)
-                                                    worker (queue) ──┘ └──► AI API (Gemini)
+                                                    worker (queue) ──┘ └──► AI API (Groq)
 ```
 
 - `/web` — React SPA. All API calls go to `/api`, so the browser only ever talks to one origin. Sanctum's session and XSRF cookies stay first-party, with no CORS juggling.
@@ -46,7 +46,7 @@ make up      # starts mysql, api, worker and web
 
 Other commands: `make seed`, `make shell`, `make tinker`, `make fresh`, `make down`, `make eval-ai`.
 
-**AI capture (optional):** add a free Gemini key from [Google AI Studio](https://aistudio.google.com/apikey) to `api/.env` as `AI_API_KEY=…`. Without it, the app works as before and the upload page says capture isn't set up.
+**AI capture (optional):** add a free [Groq](https://console.groq.com/keys) key to `api/.env` as `AI_API_KEY=…` (no card needed). Without it, the app works as before and the upload page says capture isn't set up.
 
 ## Testing
 
@@ -152,11 +152,11 @@ upload ─► 202 + id ─► queue worker: PDF → images (poppler) → vision 
 
 - **The model's answer is untrusted input.** `BillExtractionNormalizer` type-checks every field, converts AED to integer fils and TRNs to digits, and recalculates the bill with the same `InvoiceCalculator` that saves real bills. When the lines don't add up to the printed totals, prices look VAT-inclusive, the TRN isn't a valid UAE TRN, VAT is charged without a TRN, a date is in the future, or the invoice was already recorded, that field gets a **warning**. The review screen lists the warnings and highlights the fields, and a live check compares the form's total with the one on the document as the user corrects it.
 - **Background job, not a long request:** the AI call takes 5–30 seconds, so the upload returns **202** at once and a queue worker (`ExtractBill`, database queue, separate container) does the work while the browser polls with TanStack Query's `refetchInterval`. The upload is deleted as soon as it has been read.
-- **Provider-agnostic:** any OpenAI-compatible chat completions API, called with Laravel's HTTP client (no SDK). It defaults to **Gemini 2.5 Flash on the free tier**; switching to OpenAI, Groq, OpenRouter or a local Ollama is a `.env` change. PDFs are rendered to PNG first, because every vision API accepts images.
+- **Provider-agnostic:** any OpenAI-compatible chat completions API, called with Laravel's HTTP client (no SDK). It defaults to **Groq's free plan** with the Qwen vision model; switching to Gemini, OpenAI, OpenRouter or a local Ollama is a `.env` change (Gemini's free tier turned out not to be available for every project, which is exactly why this is configurable). PDFs are rendered to PNG first, because every vision API accepts images.
 - **Limits for a public demo:** 5 MB, PDF/JPG/PNG/WebP (checked from the file contents), the first 3 PDF pages, 5 uploads a minute, and daily caps per user and for the whole demo (429 with `Retry-After`). Provider errors are retried once, logged, and shown to users as plain messages.
 - **Measured, not eyeballed:** `make eval-ai` runs the real pipeline on an [evaluation set](api/tests/Fixtures/extraction) of fictional invoices in different layouts (mixed VAT rates, VAT-inclusive columns, two pages, no TRN, a tilted phone photo) and reports accuracy per field, so a prompt or model change is judged by numbers.
 
-> The free Gemini tier may use submitted content to improve Google's models. The demo says so on the upload page; don't upload real invoices with personal or confidential details.
+> The demo runs on a free AI tier. The upload page says so; don't upload real invoices with personal or confidential details.
 
 ## Deployment (AWS, Mumbai)
 

@@ -69,12 +69,12 @@ class ExtractBillJobTest extends TestCase
         ];
     }
 
-    private function fakeProvider(array|string $content, int $status = 200): void
+    private function fakeProvider(array|string $content, int $status = 200, array $headers = []): void
     {
         Http::fake(['ai.example.test/*' => Http::response($status === 200 ? [
             'model' => 'test-vision-model-001',
             'choices' => [['index' => 0, 'message' => ['role' => 'assistant', 'content' => is_array($content) ? json_encode($content) : $content]]],
-        ] : ['error' => ['message' => 'provider error']], $status)]);
+        ] : ['error' => ['message' => 'provider error']], $status, $headers)]);
     }
 
     private function upload(string $contents, string $mime = 'image/png'): BillExtraction
@@ -191,7 +191,7 @@ class ExtractBillJobTest extends TestCase
 
     public function test_provider_errors_are_retried_once_then_shown_safely(): void
     {
-        $this->fakeProvider([], 429);
+        $this->fakeProvider([], 429, ['Retry-After' => '7']);
         $extraction = $this->png();
 
         ExtractBill::dispatchSync($extraction->id);
@@ -201,6 +201,27 @@ class ExtractBillJobTest extends TestCase
         $this->assertStringContainsString('free quota', $extraction->error);
         $this->assertStringNotContainsString('provider error', $extraction->error);
         Http::assertSentCount(2);
+        Sleep::assertSequence([Sleep::for(7)->seconds()]); // waited as long as the provider asked
+    }
+
+    public function test_a_long_retry_after_is_capped(): void
+    {
+        $this->fakeProvider([], 429, ['Retry-After' => '3600']);
+
+        ExtractBill::dispatchSync($this->png()->id);
+
+        Sleep::assertSequence([Sleep::for(30)->seconds()]);
+    }
+
+    public function test_an_account_the_provider_refuses_is_explained(): void
+    {
+        $this->fakeProvider([], 403);
+        $extraction = $this->png();
+
+        ExtractBill::dispatchSync($extraction->id);
+
+        $this->assertStringContainsString('refused this request', $extraction->refresh()->error);
+        Http::assertSentCount(1);
     }
 
     public function test_a_rejected_api_key_is_not_retried(): void
