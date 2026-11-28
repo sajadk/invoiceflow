@@ -8,7 +8,7 @@ use App\Extraction\ExtractionException;
 use App\Extraction\InvoiceExtractor;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Sleep;
+use Illuminate\Support\Sleep;
 
 /**
  * Scores the configured AI model on the evaluation set in tests/Fixtures/extraction:
