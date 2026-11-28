@@ -15,6 +15,7 @@ Rules:
 - Copy what is printed. Never guess or invent values; use null when a field isn't on the document.
 - The supplier is the business that ISSUED the invoice (usually at the top, next to its logo), not the customer it is billed to.
 - supplier_trn is the supplier's UAE Tax Registration Number (15 digits, starting with 100). Ignore the customer's TRN.
+  Copy it digit by digit; TRNs often contain long runs of zeros, so count them. If your copy isn't 15 digits, read it again.
 - Dates as YYYY-MM-DD. UAE invoices write dates day first: 05/03/2026 is 5 March 2026.
 - Amounts are plain numbers without currency symbols or thousands separators: 1250.5, not "AED 1,250.50".
 - For each line: unit_price EXCLUDES VAT, and vat_percent is the VAT rate applied to that line (5 for standard-rated, 0 when no VAT is charged on it).
