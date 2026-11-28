@@ -107,7 +107,8 @@ class ExtractBillJobTest extends TestCase
         $this->assertNull($extraction->file_contents, 'the upload is deleted once read');
         $this->assertSame('test-vision-model-001', $extraction->model);
         $this->assertSame([], $extraction->warnings);
-        $this->assertSame([
+        // assertEquals: MySQL's JSON column doesn't keep key order.
+        $this->assertEquals([
             'supplier_name' => 'Example Office Supplies LLC',
             'supplier_trn' => '100000000012345',
             'supplier_invoice_number' => 'EOS-2026-0412',
@@ -115,8 +116,8 @@ class ExtractBillJobTest extends TestCase
             'due_date' => '2026-04-11',
             'currency' => 'AED',
         ], array_intersect_key($extraction->result, array_flip(['supplier_name', 'supplier_trn', 'supplier_invoice_number', 'issue_date', 'due_date', 'currency'])));
-        $this->assertSame(['description' => 'A4 copier paper', 'quantity' => '10.000', 'unit_price' => 2250, 'vat_rate' => 'standard'], $extraction->result['items'][0]);
-        $this->assertSame(['subtotal' => 106125, 'vat_total' => 5306, 'total' => 111431], $extraction->result['totals']);
+        $this->assertEquals(['description' => 'A4 copier paper', 'quantity' => '10.000', 'unit_price' => 2250, 'vat_rate' => 'standard'], $extraction->result['items'][0]);
+        $this->assertEquals(['subtotal' => 106125, 'vat_total' => 5306, 'total' => 111431], $extraction->result['totals']);
         $this->assertNull($extraction->result['duplicate_bill_id']);
 
         Http::assertSent(function (Request $request) {
